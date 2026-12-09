@@ -1,0 +1,42 @@
+# deals — BabyBasket India: automated "what's new" posts to the channel.
+# 3x/day: scan Google News RSS (baby products India, recency-filtered) ->
+# score -> dedupe -> post one item. State (state/posted.json) commits back.
+# $0: no keys beyond the bot token; no scraping — plain RSS + Bot API.
+
+name: deals
+
+on:
+  schedule:
+    - cron: "30 4,8,13 * * *"   # 10:00, 13:30, 18:30 IST
+  workflow_dispatch:
+
+permissions:
+    contents: write   # commits state/posted.json back
+
+concurrency:
+    group: deals
+    cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BABY_BOT_TOKEN: ${{ secrets.BABY_BOT_TOKEN }}
+      BABY_CHANNEL: "-1006005007661"
+      AMAZON_TAG: ${{ secrets.AMAZON_TAG }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan + post
+        run: python3 deals.py
+
+      - name: Save state
+        run: |
+          git config user.name "baby-finds[bot]"
+          git config user.email "baby-finds@users.noreply.github.com"
+          git add state/posted.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "state: posted items"
+            git push
+          fi
